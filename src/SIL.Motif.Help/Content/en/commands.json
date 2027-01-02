@@ -1021,7 +1021,11 @@
     "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize; nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "fields": {
-      "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it."
+      "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it.",
+      "template": "Path to one intent JSON object or an array of intent objects whose values may contain {row.field} placeholders; pair with --for-each or --rows.",
+      "for-each": "Either @<ids.txt> (one ID per non-empty, non-#-comment line, exposed as {row.id}) or a quoted subject query such as 'query entries --where ...'.",
+      "rows": "Path to a JSONL file with one JSON object row per non-empty line for --template expansion.",
+      "dry-run": "With --template, stages nothing and prints the expanded intents and count."
     },
     "guides": [
       "workflow"
@@ -1260,12 +1264,13 @@
   },
   "compose-delete-sense": {
     "title": "Delete a sense",
-    "description": "Deletes one top-level or nested meaning that carries content, with what it owns, because the meaning is kept elsewhere; Motif stages a Draft for a person to review and Apply. It refuses an entry's only meaning and any meaning that a relation, cross-reference or parser analysis refers to.",
+    "description": "Deletes one top-level or nested meaning that carries content, with what it owns, because the meaning is kept elsewhere; Motif stages a Draft for a person to review and Apply. It refuses an entry's only meaning, any meaning that a relation, cross-reference or parser analysis refers to, and any meaning with sub-senses or examples unless cascade is true, and reports the descendant counts.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
       "target": "Id of the sense or sub-sense to delete.",
-      "owner": "Id of the entry that owns a top-level sense, or of the parent sense of a sub-sense."
+      "owner": "Id of the entry that owns a top-level sense, or of the parent sense of a sub-sense.",
+      "cascade": "Set true to confirm deleting sub-senses and examples owned by the target sense; required when it has any."
     },
     "goals": [
       "Delete a meaning that now duplicates a separate entry",
@@ -2316,6 +2321,31 @@
       "nasal-assimilation"
     ],
     "redirect": "Use only if one rule feeds or bleeds another; otherwise leave the order. Each rule reads the output of the one before it, so Trial a word that needs the chain (guide nasal-assimilation)."
+  },
+  "compose-reclassify-entry": {
+    "title": "Reclassify an entry",
+    "description": "Moves an entry's stem analysis to another inflection class while retiring named alternate stem allomorphs and clearing stem-name uses on kept stem allomorphs. The entry, its senses, and its stem analysis keep their identities; Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and ReclassifyEntryComposer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "entry": "Id of the lexical entry to reclassify.",
+      "msa": "Optional id of the target stem analysis when the entry has more than one stem analysis.",
+      "expectedInflectionClass": "Optional id of the class the stem analysis has now, or null when it has none.",
+      "inflectionClass": "Id of the class to set, or null to clear it.",
+      "clearFeatures": "Optional boolean (default false). When true, clears the stem analysis's MsFeatures alongside the class edit.",
+      "retireAllomorphs": "Optional list of alternate stem allomorph ids owned by the entry to remove.",
+      "clearStemNames": "Optional boolean (default true). When true, clears StemNameRA on kept stem allomorphs of the entry."
+    },
+    "goals": [
+      "Migrate an entry from a listed inflection class to a rule-based class while keeping its ids",
+      "Reclassify a stem and retire its listed alternate stem allomorphs in one change",
+      "Reclassify an entry and clear stem-name uses on its kept stem allomorphs"
+    ],
+    "guides": [
+      "feature-conditioned-slots",
+      "stem-names"
+    ],
+    "redirect": "Use only when moving an existing entry to another inflection class while retiring listed stem allomorphs or clearing stem names; otherwise use compose-edit-stem-inflection-class for a class-only edit or compose-remove-alternate-form for a single unused alternate (guide feature-conditioned-slots, stem-names)."
   },
   "compose-record-source-validated-decision": {
     "title": "Stage a sourced decision",

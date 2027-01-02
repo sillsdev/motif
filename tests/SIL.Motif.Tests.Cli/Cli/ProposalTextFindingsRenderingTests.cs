@@ -60,4 +60,20 @@ public sealed class ProposalTextFindingsRenderingTests
         Assert.DoesNotContain("The changed slot is used by:", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain($"({msaId}){Environment.NewLine}", rendered, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void RenderComposedOperationsAndBatchPrintSenseDescendantCountsWithoutSlotHeader()
+    {
+        const string senseId = "00000000-0000-0000-0000-000000000002";
+        var related = new[] { new ComposedRelatedObject(DeleteSenseComposer.DescendantsKind, senseId, "Deleted with 2 sub-sense(s) and 3 example(s)") };
+
+        var single = ProposalTextRenderer.RenderComposedOperations(new ComposedOperationsResponse(
+            "d-1", "DeleteSense", [], 1, related));
+        Assert.Contains($"Deleted with 2 sub-sense(s) and 3 example(s) ({senseId})", single, StringComparison.Ordinal);
+        Assert.DoesNotContain("The changed slot is used by:", single, StringComparison.Ordinal);
+
+        var batch = ProposalTextRenderer.RenderComposedBatch(new ComposedBatchResponse(
+            "d-1", [new ComposedIntentResult(0, "compose-delete-sense", "DeleteSense", [], related)], 1));
+        Assert.Contains($"    Deleted with 2 sub-sense(s) and 3 example(s) ({senseId})", batch, StringComparison.Ordinal);
+    }
 }

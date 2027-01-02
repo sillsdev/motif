@@ -35,7 +35,7 @@ public sealed class QuotedCommandOptionTests
             {
                 checkedCount++;
                 var command = match.Groups["name"].Value;
-                offenders.AddRange(Options(match.Groups["rest"].Value).Except(accepted[command].Append("--pick"))
+                offenders.AddRange(Options(Quoted.Replace(match.Groups["rest"].Value, " ")).Except(accepted[command].Append("--pick"))
                     .Select(option => Path.GetFileName(file) + ": '" + command + "' has no " + option));
             }
         }
@@ -43,6 +43,8 @@ public sealed class QuotedCommandOptionTests
         Assert.True(checkedCount > 50, "Only " + checkedCount + " written commands were found.");
         Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders.Distinct()));
     }
+
+    private static readonly Regex Quoted = new(@"(?<!\\)""(?:\\.|[^""\\])*""|(?<!\\)'(?:\\.|[^'\\])*'", RegexOptions.CultureInvariant);
 
     private static HashSet<string> Options(string text) =>
         Regex.Matches(text, "(?<![\\w-])--[a-z][a-z-]*").Select(match => match.Value).ToHashSet(StringComparer.Ordinal);

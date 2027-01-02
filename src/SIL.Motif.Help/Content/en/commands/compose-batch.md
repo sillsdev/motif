@@ -140,6 +140,24 @@ Put one environment on listed allomorphs that no rule predicts (one environment,
 ]}
 ```
 
+## Expanding a template over a query, rows file, or IDs list
+
+To avoid writing one-off scripts that generate a batch file, pass `--template <intent.json>` with either `--for-each <@ids.txt | query>` or `--rows <file.jsonl>`:
+
+```sh
+motif compose-batch --draft D --project P --for-each @ids.txt --template delete.json --dry-run
+motif compose-batch --draft D --project P --for-each "query entries --where \"pos is Noun\"" --template edit.json --json
+motif compose-batch --draft D --project P --rows edits.jsonl --template edit.json
+```
+
+- `--template` holds one intent JSON object (`{"verb": "...", "intent": {...}}`) or a non-empty array of intent objects.
+- `--for-each @ids.txt` skips blank lines and `#` comments; each remaining line becomes the row `{"id": "<line>"}`.
+- `--for-each "query <subject> ..."` runs the subject query in-process against `--project` (or the query's `--at` state) and collects every matching row across pages unless the query passes `--limit`.
+- `--rows file.jsonl` reads one JSON object per non-empty line.
+- A string value containing `{row.field}` (including nested `{row.a.b}`, array indices `{row.senses.0.gloss}`, and hyphenated or `@`-tagged keys) is replaced in a single pass. When `{row.field}` is the entire string value, its JSON type (array, object, number, boolean or `null`) is preserved.
+- If any row is missing a referenced `{row.field}`, the whole batch is refused with `draft.foreach-missing-field` naming the row index and missing field, and nothing is staged.
+- `--dry-run` stages nothing and prints the expanded intents and count (in text or `--json`).
+
 ## Changing many stems at once
 
 The per-stem composers take one target each, and a batch is how a whole clean-up becomes one Proposal. Put one intent per stem in the file, for example `compose-set-stem-part-of-speech` to retype hundreds of stems (each with its own `expectedPartOfSpeech`) and, to stop stems parsing, retype or delete them (the do-not-parse flag changes no parse). Mix verbs freely; `compose-edit-derivational-affix-restriction` takes `alsoMsas` and `compose-add-exception-features` takes `msas`, so those two need only one intent for a list. Give the Draft its own Rationale before Finalize.

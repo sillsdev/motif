@@ -102,6 +102,7 @@ internal static class ComposerDefinitions
         () => new DeleteStemNameDefinition(),
         () => new EditStemNameDefinition(),
         () => new EditStemInflectionClassDefinition(),
+        () => new ReclassifyEntryDefinition(),
         () => new SetNoDefaultCompoundingDefinition(),
         () => new SetMaxRootsDefinition(),
         () => new SetDelReappsDefinition(),

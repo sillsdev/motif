@@ -21,6 +21,8 @@ public static partial class RefusalCodes
     public const string DraftForEachNested = "draft.foreach-nested";
     /// <summary>A compose-batch <c>forEach</c> target names no object, or no unique object, in the project.</summary>
     public const string DraftForEachTargetUnresolved = "draft.foreach-target-unresolved";
+    /// <summary>A compose-batch template references a <c>{row.field}</c> that is missing from at least one row.</summary>
+    public const string DraftForEachMissingField = "draft.foreach-missing-field";
     /// <summary>A part-of-speech-only sense analysis needs a linked variant.</summary>
     public const string VariantComponentRequired = "draft.variant-component-required";
     /// <summary>An analysis contains information the empty-sense deletion cannot safely remove.</summary>
@@ -47,7 +49,7 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.DraftRevisionConflict, FailureReason.Refused,
             Command("show", Caller("project"), ("proposal", NextArg.Fact("draftName")))),
-        Spec(RefusalCodes.DraftInvalid, FailureReason.Refused),
+        Spec(RefusalCodes.DraftInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftOutOfMemory, FailureReason.Refused),
         Spec(RefusalCodes.DraftForEachTargetsFileUnavailable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachEmpty, FailureReason.InvalidArgument),
@@ -55,6 +57,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.DraftForEachPlaceholderWithoutForEach, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachNested, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachTargetUnresolved, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.DraftForEachMissingField, FailureReason.InvalidArgument),
         Spec(RefusalCodes.VariantComponentRequired, FailureReason.Refused),
         Spec(RefusalCodes.SenseAnalysisContent, FailureReason.Refused),
         Spec(RefusalCodes.DraftAuthoredContent, FailureReason.Refused),

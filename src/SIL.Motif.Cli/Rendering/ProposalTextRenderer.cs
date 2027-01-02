@@ -133,6 +133,9 @@ internal static class ProposalTextRenderer
                 sb.AppendLine(op.EntityId is { } created
                     ? $"    {op.OperationId}  ({op.Kind}) creates {created}"
                     : $"    {op.OperationId}  ({op.Kind})");
+            if (intent.RelatedObjects is { Count: > 0 } intentRelated)
+                foreach (var descendants in intentRelated.Where(item => item.Kind == DeleteSenseComposer.DescendantsKind))
+                    sb.AppendLine($"    {descendants.Name} ({descendants.Id})");
         }
         if (r.NextStep is { } nextStep) sb.AppendLine(nextStep);
         foreach (var advisory in r.Advisories ?? [])
@@ -175,9 +178,11 @@ internal static class ProposalTextRenderer
             var toOverwrite = related.Where(item => item.Kind == ToExceptionFeaturesOverwriteWarning.Kind).ToArray();
             foreach (var item in toOverwrite)
                 sb.AppendLine($"Warning: {item.Name}");
+            foreach (var descendants in related.Where(item => item.Kind == DeleteSenseComposer.DescendantsKind))
+                sb.AppendLine($"{descendants.Name} ({descendants.Id})");
             var others = related.Where(item => item.Kind != DerivationDirection.Kind && item.Kind != EditTextNotesComposer.NormalizedKind &&
                 item.Kind != NaturalClassMembershipChanges.ClassGrowsKind && item.Kind != DetachEnvironmentComposer.MatchesEverywhereKind &&
-                item.Kind != ToExceptionFeaturesOverwriteWarning.Kind).ToArray();
+                item.Kind != ToExceptionFeaturesOverwriteWarning.Kind && item.Kind != DeleteSenseComposer.DescendantsKind).ToArray();
             if (others.Length > 0) sb.AppendLine("The changed slot is used by:");
             foreach (var item in others)
             {
@@ -194,7 +199,7 @@ internal static class ProposalTextRenderer
         }
         if (r.UncheckedRules is { Count: > 0 } unchecked_)
         {
-            sb.AppendLine("Rules not checked (feature-based classes; see #649):");
+            sb.AppendLine("Rules not checked (alpha variables or unsupported feature specifications):");
             foreach (var rule in unchecked_)
                 sb.AppendLine($"  {rule.RuleName} ({rule.RuleId}): {rule.Reason}");
         }

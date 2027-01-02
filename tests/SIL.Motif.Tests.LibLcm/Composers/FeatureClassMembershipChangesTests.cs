@@ -242,4 +242,224 @@ public sealed class FeatureClassMembershipChangesTests(
         Assert.Contains("more rule(s) use the changed classes", cut.Name);
         Assert.Contains("motif query objects", cut.Name);
     }
+
+    private static IPhPhoneme PhonemeObj(LcmCache cache, CanonicalId id) =>
+        (IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid());
+
+    private static IPhNCFeatures FeatureClassObj(LcmCache cache, CanonicalId id) =>
+        (IPhNCFeatures)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid());
+
+    private static IFsClosedFeature NewClosedFeature(LcmCache cache, string name, out IFsSymFeatVal plus, out IFsSymFeatVal minus)
+    {
+        IFsClosedFeature feature = null!;
+        IFsSymFeatVal p = null!, m = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(feature);
+            feature.Name.set_String(cache.DefaultAnalWs, name);
+            p = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(p);
+            p.Name.set_String(cache.DefaultAnalWs, "+");
+            m = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(m);
+            m.Name.set_String(cache.DefaultAnalWs, "-");
+        });
+        plus = p;
+        minus = m;
+        return feature;
+    }
+
+    private static IFsFeatStruc AddFeatureStruct(LcmCache cache, IPhNCFeatures owner)
+    {
+        IFsFeatStruc fs = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            fs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            owner.FeaturesOA = fs;
+        });
+        return fs;
+    }
+
+    private static IFsFeatStruc AddFeatureStruct(LcmCache cache, IPhPhoneme owner)
+    {
+        IFsFeatStruc fs = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            fs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            owner.FeaturesOA = fs;
+        });
+        return fs;
+    }
+
+    private static void AddClosed(LcmCache cache, IFsFeatStruc fs, IFsClosedFeature feature, IFsSymFeatVal value) =>
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            fs.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = feature;
+            spec.ValueRA = value;
+        });
+
+    private static IFsFeatStruc AddComplex(LcmCache cache, IFsFeatStruc fs, IFsComplexFeature feature)
+    {
+        IFsFeatStruc nested = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var spec = cache.ServiceLocator.GetInstance<IFsComplexValueFactory>().Create();
+            fs.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = feature;
+            nested = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            spec.ValueOA = nested;
+        });
+        return nested;
+    }
+
+    [Fact]
+    public void TrySubsumesMatchesExactSupersetMismatchMissingAndEmptyClassFeatures()
+    {
+        var f = Project();
+        var voicedClass = FeatureClassObj(f.Cache, f.VoicedClass);
+        var b = PhonemeObj(f.Cache, f.B);
+        var p = PhonemeObj(f.Cache, f.P);
+        var a = PhonemeObj(f.Cache, f.A);
+
+        // Exact match, mismatch, and missing feature on phoneme.
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(b, voicedClass));
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(p, voicedClass));
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(a, voicedClass));
+        Assert.Equal(false, NaturalClassMembershipChanges.TrySubsumes(voicedClass.FeaturesOA, null));
+
+        // Superset phoneme subsumed by narrower class.
+        var nasal = NewClosedFeature(f.Cache, "nasal", out var nasalPlus, out var nasalMinus);
+        var extra = PhonemeObj(f.Cache, ComposePhoneme(f.Cache, "m", [f.Voice[0]]));
+        AddClosed(f.Cache, extra.FeaturesOA, nasal, nasalPlus);
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(extra, voicedClass));
+
+        // Two-feature class: missing a feature or carrying a different value does not match.
+        var voicedNasal = NewFeatureClass(f.Cache, "voiced nasal");
+        var vnFs = AddFeatureStruct(f.Cache, voicedNasal);
+        AddClosed(f.Cache, vnFs, (IFsClosedFeature)f.Cache.ServiceLocator.ObjectRepository.GetObject(f.Voice[0].Feature.ToGuid()),
+            (IFsSymFeatVal)f.Cache.ServiceLocator.ObjectRepository.GetObject(f.Voice[0].Value.ToGuid()));
+        AddClosed(f.Cache, vnFs, nasal, nasalMinus);
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(b, voicedNasal));
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(extra, voicedNasal));
+
+        // Empty or null class features subsume every phoneme (including null features).
+        var emptyClass = NewFeatureClass(f.Cache, "empty");
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(b, emptyClass));
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(a, emptyClass));
+        Assert.Equal(true, NaturalClassMembershipChanges.TrySubsumes(null, null));
+        AddFeatureStruct(f.Cache, emptyClass);
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(a, emptyClass));
+        Assert.Equal(true, NaturalClassMembershipChanges.TrySubsumes(emptyClass.FeaturesOA, null));
+    }
+
+    [Fact]
+    public void TrySubsumesHandlesNestedComplexFeatureStructures()
+    {
+        var f = Project();
+        var labial = NewClosedFeature(f.Cache, "labial", out var labPlus, out var labMinus);
+        var round = NewClosedFeature(f.Cache, "round", out var rndPlus, out _);
+        IFsComplexFeature place = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(f.Cache.ActionHandlerAccessor, () =>
+        {
+            place = f.Cache.ServiceLocator.GetInstance<IFsComplexFeatureFactory>().Create();
+            f.Cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(place);
+            place.Name.set_String(f.Cache.DefaultAnalWs, "place");
+        });
+
+        var wantLabial = NewFeatureClass(f.Cache, "labial place");
+        var wantNested = AddComplex(f.Cache, AddFeatureStruct(f.Cache, wantLabial), place);
+        AddClosed(f.Cache, wantNested, labial, labPlus);
+
+        var matching = PhonemeObj(f.Cache, ComposePhoneme(f.Cache, "w", []));
+        var matchNested = AddComplex(f.Cache, AddFeatureStruct(f.Cache, matching), place);
+        AddClosed(f.Cache, matchNested, labial, labPlus);
+        AddClosed(f.Cache, matchNested, round, rndPlus);
+
+        var mismatching = PhonemeObj(f.Cache, ComposePhoneme(f.Cache, "t", []));
+        var misNested = AddComplex(f.Cache, AddFeatureStruct(f.Cache, mismatching), place);
+        AddClosed(f.Cache, misNested, labial, labMinus);
+
+        var missing = PhonemeObj(f.Cache, f.A);
+
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(matching, wantLabial));
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(mismatching, wantLabial));
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(missing, wantLabial));
+
+        var wantEmptyPlace = NewFeatureClass(f.Cache, "any place");
+        AddComplex(f.Cache, AddFeatureStruct(f.Cache, wantEmptyPlace), place);
+        Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(matching, wantEmptyPlace));
+        Assert.Equal(false, NaturalClassMembershipChanges.MatchesFeatureClass(missing, wantEmptyPlace));
+    }
+
+    [Fact]
+    public void TrySubsumesReturnsNullForUnsupportedOrIncompleteSpecifications()
+    {
+        var f = Project();
+        var nasal = NewClosedFeature(f.Cache, "nasal", out var nasalPlus, out _);
+        var b = PhonemeObj(f.Cache, f.B);
+
+        var negatedClass = NewFeatureClass(f.Cache, "not nasal");
+        var negFs = AddFeatureStruct(f.Cache, negatedClass);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(f.Cache.ActionHandlerAccessor, () =>
+        {
+            var negated = f.Cache.ServiceLocator.GetInstance<IFsNegatedValueFactory>().Create();
+            negFs.FeatureSpecsOC.Add(negated);
+            negated.FeatureRA = nasal;
+            negated.ValueRA = nasalPlus;
+        });
+        Assert.Null(NaturalClassMembershipChanges.MatchesFeatureClass(b, negatedClass));
+
+        // Even when another spec fails, an unsupported spec in the class leaves the check indeterminate (unchecked).
+        var voiceFeature = (IFsClosedFeature)f.Cache.ServiceLocator.ObjectRepository.GetObject(f.Voice[0].Feature.ToGuid());
+        var voicePlus = (IFsSymFeatVal)f.Cache.ServiceLocator.ObjectRepository.GetObject(f.Voice[0].Value.ToGuid());
+        AddClosed(f.Cache, negFs, voiceFeature, voicePlus);
+        Assert.Null(NaturalClassMembershipChanges.MatchesFeatureClass(PhonemeObj(f.Cache, f.P), negatedClass));
+
+        // Incomplete closed value (missing ValueRA).
+        var incompleteClass = NewFeatureClass(f.Cache, "incomplete");
+        var incFs = AddFeatureStruct(f.Cache, incompleteClass);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(f.Cache.ActionHandlerAccessor, () =>
+        {
+            var closed = f.Cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            incFs.FeatureSpecsOC.Add(closed);
+            closed.FeatureRA = nasal;
+        });
+        Assert.Null(NaturalClassMembershipChanges.MatchesFeatureClass(b, incompleteClass));
+
+        // Unsupported negated value on phoneme for a feature the class requires.
+        var nasalClass = NewFeatureClass(f.Cache, "nasal");
+        AddClosed(f.Cache, AddFeatureStruct(f.Cache, nasalClass), nasal, nasalPlus);
+        var weirdPhoneme = PhonemeObj(f.Cache, ComposePhoneme(f.Cache, "x", []));
+        var weirdFs = AddFeatureStruct(f.Cache, weirdPhoneme);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(f.Cache.ActionHandlerAccessor, () =>
+        {
+            var negated = f.Cache.ServiceLocator.GetInstance<IFsNegatedValueFactory>().Create();
+            weirdFs.FeatureSpecsOC.Add(negated);
+            negated.FeatureRA = nasal;
+            negated.ValueRA = nasalPlus;
+        });
+        Assert.Null(NaturalClassMembershipChanges.MatchesFeatureClass(weirdPhoneme, nasalClass));
+    }
+
+    private static CanonicalId ComposePhoneme(LcmCache cache, string name, IReadOnlyList<PhonologicalFeatureValue> features)
+    {
+        var ops = AuthorPhonemeComposer.Build(cache, new(name, [name], features));
+        SoundSystemComposerTests.ExecuteHandlers(cache, ops);
+        return ops.First(o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value;
+    }
+
+    private static IPhNCFeatures NewFeatureClass(LcmCache cache, string name)
+    {
+        IPhNCFeatures nc = null!;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            nc = cache.ServiceLocator.GetInstance<IPhNCFeaturesFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(nc);
+            nc.Name.set_String(cache.DefaultAnalWs, name);
+        });
+        return nc;
+    }
 }

@@ -1,6 +1,8 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
@@ -20,7 +22,8 @@ internal sealed class DeleteSenseDefinition : ComposerDefinition<DeleteSenseInte
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
-        Field.Id("owner", IdRole.Reference, required: true));
+        Field.Id("owner", IdRole.Reference, required: true),
+        Field.Flag("cascade"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
@@ -32,4 +35,8 @@ internal sealed class DeleteSenseDefinition : ComposerDefinition<DeleteSenseInte
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, DeleteSenseIntent intent) =>
         DeleteSenseComposer.Build(context.Cache, intent);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, DeleteSenseIntent intent) =>
+        DeleteSenseComposer.ReadAffected(cache, intent);
 }

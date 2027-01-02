@@ -1089,10 +1089,24 @@ try
         case "compose-batch":
             var batchParsed = CliOptionParser.Parse(SyntaxFor("compose-batch"), rest, enforceGroups: false);
             if (!batchParsed.Ok)
-                return Usage("Usage: motif compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json]",
-                    asJson);
+                return Usage(UsageLineFor("compose-batch"), asJson);
+            if (ComposeBatchTemplateCli.Handles(batchParsed))
+            {
+                var templateResult = ComposeBatchTemplateCli.Run(batchParsed, asJson, CliProductVersion(),
+                    commandPolicy.AutonomousEnabled, actor,
+                    (path, project, argument) => GuardInputRead(path, project, argument),
+                    outcome => RenderProposal(outcome),
+                    refusal => RenderCommand(CommandOutcome<object>.Refused(refusal)),
+                    SyntaxFor,
+                    out var templateUsage);
+                if (templateUsage is not null) return Usage(templateUsage, asJson);
+                result = templateResult!;
+                alreadyRendered = true;
+                break;
+            }
+            if (!batchParsed.TryGetValue("intents", out var batchFile))
+                return Usage(UsageLineFor("compose-batch"), asJson);
             var batchProject = batchParsed.GetValue("project")!;
-            var batchFile = batchParsed.GetValue("intents")!;
             if (GuardInputRead(batchFile, batchProject, "intents") is { } batchRefused)
             {
                 result = RenderCommand(CommandOutcome<object>.Refused(batchRefused));

@@ -243,6 +243,10 @@
     "why": "That is not a well-formed Proposal id, so it cannot be looked up. Use a proposalId a tool returned, or one from the Proposal list; do not type one.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "delete-sense.cascade-required": {
+    "why": "The target sense owns sub-senses or examples that deleting it will also remove. Review the counts in the refusal message and re-run compose-delete-sense with \"cascade\": true only when you intend to delete them all.",
+    "source": "Hand-written from Refusals.DeleteSense.cs and DeleteSenseComposer."
+  },
   "draft.variant-component-required": {
     "why": "The analysis has a part of speech, but the entry has no linked variant reference. Establish its main entry or sense before removing the empty sense; ask when the identity is uncertain.",
     "source": "Hand-written for variant sense deletion."

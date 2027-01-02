@@ -21,7 +21,7 @@ A lexical entry is a stem or affix with its forms, senses, glosses and grammatic
 9. `compose-make-variant-of` makes an existing entry a variant of another entry or sense by creating its variant reference and type. `compose-link-variant` links a variant reference to its main entry or sense and sets its type. `compose-make-variants-of` does the first for a whole list of entries, for example cross-reference stubs.
 10. `compose-delete-empty-sense` deletes an empty sense and the analysis only it uses; an analysis with only a part of speech requires a linked variant.
 11. `compose-move-sense-to-entry` moves a sense into a new entry of its own or into an existing entry (`targetEntry`), keeping its identity, glosses, examples, sub-senses and import residue.
-12. `compose-delete-sense` deletes a sense or sub-sense that carries content, refusing an entry's only sense (unless the entry stays a variant of a stem) and any sense something refers to.
+12. `compose-delete-sense` deletes a sense or sub-sense that carries content, reporting descendant counts and requiring `cascade: true` when it has sub-senses or examples, refusing an entry's only sense (unless the entry stays a variant of a stem) and any sense something refers to.
 13. `compose-remove-alternate-form` removes an alternate form that nothing refers to.
 14. `compose-delete-lexical-entry` deletes a whole entry that nothing outside it refers to.
 14. `compose-merge-lexical-entries` merges one entry into another, as Merge Entry does in FieldWorks, so the two become one entry. `compose-merge-senses` merges two duplicate senses of one entry, and `compose-merge-lexical-entries` with `mergeDuplicateSenses` does both in one Draft.

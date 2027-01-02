@@ -93,7 +93,7 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var rounded = AddNamedClass(cache, "Rounded", source, PhonemeOf(cache, "m"));
         var back = AddNamedClass(cache, "Back", target, PhonemeOf(cache, "t"));
         var met = AddRule(cache, "Input gains", input: back);
-        var featured = AddFeatureRule(cache, "By features");
+        var featured = AddNegatedFeatureRule(cache, "By features");
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "split", "Merge o into u"), TestActors.Person).Succeeded);
@@ -109,7 +109,76 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var unchecked_ = Assert.Single(merged.Value.UncheckedRules!);
         Assert.Equal(CanonicalId.FromGuid(featured).Value, unchecked_.RuleId);
         Assert.Contains("By features", unchecked_.RuleName, StringComparison.Ordinal);
-        Assert.Contains("feature-based", unchecked_.Reason, StringComparison.Ordinal);
+        Assert.Contains("unsupported", unchecked_.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ComposeIntentChecksFeatureBasedNaturalClassesStaticallyViaSubsumption()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        Phonemes(cache, out var target, out var source);
+        AddPhonologicalFeature(cache, "high", out var highFeature, out var highPlus, out var highMinus);
+        AddPhonologicalFeature(cache, "round", out var roundFeature, out var roundPlus, out _);
+        AddPhonologicalFeature(cache, "nasal", out var nasalFeature, out var nasalPlus, out _);
+        // target (u): [+high, +round]; source (o): [-high, +round]
+        SetClosedFeature(cache, target, highFeature, highPlus);
+        SetClosedFeature(cache, target, roundFeature, roundPlus);
+        SetClosedFeature(cache, source, highFeature, highMinus);
+        SetClosedFeature(cache, source, roundFeature, roundPlus);
+
+        var highClass = AddFeatureClass(cache, "High", (highFeature, highPlus));
+        var roundClass = AddFeatureClass(cache, "Round", (roundFeature, roundPlus));
+        var nasalClass = AddFeatureClass(cache, "Nasal", (nasalFeature, nasalPlus));
+        var lowOnlyClass = AddFeatureClass(cache, "Non-high", (highFeature, highMinus));
+        var emptyClass = AddFeatureClass(cache, "Empty");
+
+        var highInput = AddRule(cache, "High input", input: highClass);
+        var highRight = AddRule(cache, "High right", right: highClass);
+        var bothMatch = AddRule(cache, "Round input", input: roundClass);
+        var neitherMatches = AddRule(cache, "Nasal input", input: nasalClass);
+        var sourceOnly = AddRule(cache, "Non-high input", input: lowOnlyClass);
+        var emptyRule = AddRule(cache, "Empty class", input: emptyClass);
+        var segTargetClass = AddNamedClass(cache, "TargetSeg", target);
+        var alphaRule = AddAlphaFeatureRule(cache, "Alpha voice", nasalFeature, highClass);
+        var alphaSegRule = AddAlphaFeatureRule(cache, "Alpha seg", nasalFeature, segTargetClass);
+        var negatedRule = AddNegatedFeatureRule(cache, "Negated nasal");
+        new FwDataProjectLoader().SavePrivate(cache);
+        cache.Dispose();
+        Assert.True(ProposalCommands.New(new(path, Version, "features", "Merge o into u"), TestActors.Person).Succeeded);
+
+        var merged = ProposalCommands.ComposeIntent(new(path, Version, "features", "compose-merge-phoneme",
+            Intent(new { source = CanonicalId.FromGuid(source).Value, target = CanonicalId.FromGuid(target).Value })), TestActors.Person);
+
+        Assert.True(merged.Succeeded, merged.Refusal?.Message);
+        var met = merged.Value!.NewlyMetRules!;
+        Assert.Equal(2, met.Count);
+        var inputHit = Assert.Single(met, rule => rule.RuleId == CanonicalId.FromGuid(highInput).Value);
+        Assert.Contains(inputHit.Where, place => place.StartsWith("input", StringComparison.Ordinal)
+            && place.Contains("High", StringComparison.Ordinal));
+        var rightHit = Assert.Single(met, rule => rule.RuleId == CanonicalId.FromGuid(highRight).Value);
+        Assert.Contains(rightHit.Where, place => place.StartsWith("right environment", StringComparison.Ordinal)
+            && place.Contains("High", StringComparison.Ordinal));
+        Assert.DoesNotContain(met, rule => rule.RuleId == CanonicalId.FromGuid(bothMatch).Value
+            || rule.RuleId == CanonicalId.FromGuid(neitherMatches).Value
+            || rule.RuleId == CanonicalId.FromGuid(sourceOnly).Value
+            || rule.RuleId == CanonicalId.FromGuid(emptyRule).Value
+            || rule.RuleId == CanonicalId.FromGuid(alphaSegRule).Value);
+
+        var unchecked_ = merged.Value.UncheckedRules!;
+        Assert.Equal(3, unchecked_.Count);
+        Assert.Contains(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(alphaRule).Value
+            && rule.Reason.Contains("alpha", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(alphaSegRule).Value
+            && rule.Reason.Contains("alpha", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(negatedRule).Value
+            && rule.Reason.Contains("unsupported", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(highInput).Value
+            || rule.RuleId == CanonicalId.FromGuid(highRight).Value
+            || rule.RuleId == CanonicalId.FromGuid(bothMatch).Value
+            || rule.RuleId == CanonicalId.FromGuid(neitherMatches).Value
+            || rule.RuleId == CanonicalId.FromGuid(sourceOnly).Value
+            || rule.RuleId == CanonicalId.FromGuid(emptyRule).Value);
     }
 
     [Fact]
@@ -243,14 +312,105 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         return id;
     }
 
-    private static Guid AddFeatureRule(LcmCache cache, string name)
+    private static void AddPhonologicalFeature(LcmCache cache, string name, out Guid feature, out Guid plus, out Guid minus)
+    {
+        Guid f = default, p = default, m = default;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var closed = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(closed);
+            closed.Name.set_String(cache.DefaultAnalWs, name);
+            var plusVal = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            closed.ValuesOC.Add(plusVal);
+            plusVal.Name.set_String(cache.DefaultAnalWs, "+");
+            var minusVal = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            closed.ValuesOC.Add(minusVal);
+            minusVal.Name.set_String(cache.DefaultAnalWs, "-");
+            (f, p, m) = (closed.Guid, plusVal.Guid, minusVal.Guid);
+        });
+        (feature, plus, minus) = (f, p, m);
+    }
+
+    private static void SetClosedFeature(LcmCache cache, Guid phonemeId, Guid featureId, Guid valueId) =>
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+            var phoneme = (IPhPhoneme)objects.GetObject(phonemeId);
+            if (phoneme.FeaturesOA is null)
+                phoneme.FeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            phoneme.FeaturesOA.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = (IFsClosedFeature)objects.GetObject(featureId);
+            spec.ValueRA = (IFsSymFeatVal)objects.GetObject(valueId);
+        });
+
+    private static Guid AddFeatureClass(LcmCache cache, string name, params (Guid Feature, Guid Value)[] specs)
     {
         Guid id = default;
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
+            var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+            var naturalClass = cache.ServiceLocator.GetInstance<IPhNCFeaturesFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+            naturalClass.Name.set_String(cache.DefaultAnalWs, name);
+            if (specs.Length > 0)
+            {
+                var fs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+                naturalClass.FeaturesOA = fs;
+                foreach (var (feature, value) in specs)
+                {
+                    var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+                    fs.FeatureSpecsOC.Add(spec);
+                    spec.FeatureRA = (IFsClosedFeature)objects.GetObject(feature);
+                    spec.ValueRA = (IFsSymFeatVal)objects.GetObject(value);
+                }
+            }
+            id = naturalClass.Guid;
+        });
+        return id;
+    }
+
+    private static Guid AddAlphaFeatureRule(LcmCache cache, string name, Guid variableFeatureId, Guid classId)
+    {
+        Guid id = default;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+            var constraint = cache.ServiceLocator.GetInstance<IPhFeatureConstraintFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.FeatConstraintsOS.Add(constraint);
+            constraint.FeatureRA = (IFsClosedFeature)objects.GetObject(variableFeatureId);
+            var rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+            rule.Name.set_String(cache.DefaultAnalWs, name);
+            var context = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            rule.StrucDescOS.Add(context);
+            context.FeatureStructureRA = (IPhNaturalClass)objects.GetObject(classId);
+            context.PlusConstrRS.Add(constraint);
+            id = rule.Guid;
+        });
+        return id;
+    }
+
+    private static Guid AddNegatedFeatureRule(LcmCache cache, string name)
+    {
+        Guid id = default;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(feature);
+            feature.Name.set_String(cache.DefaultAnalWs, "negated-" + name);
+            var val = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(val);
+            val.Name.set_String(cache.DefaultAnalWs, "+");
             var naturalClass = cache.ServiceLocator.GetInstance<IPhNCFeaturesFactory>().Create();
             cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
             naturalClass.Name.set_String(cache.DefaultAnalWs, "Featured");
+            var fs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            naturalClass.FeaturesOA = fs;
+            var negated = cache.ServiceLocator.GetInstance<IFsNegatedValueFactory>().Create();
+            fs.FeatureSpecsOC.Add(negated);
+            negated.FeatureRA = feature;
+            negated.ValueRA = val;
             var rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
             cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
             rule.Name.set_String(cache.DefaultAnalWs, name);
