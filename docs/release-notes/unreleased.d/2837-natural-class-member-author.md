@@ -1,0 +1,1 @@
+- Merged natural-class pending edits record per-member author provenance (`memberAuthors`) alongside the operation's `stagedByAgent`, so an agent can take back or change its own members after a person adds to the same class while still being refused on the person's members and on legacy records without per-member authors (#2837).

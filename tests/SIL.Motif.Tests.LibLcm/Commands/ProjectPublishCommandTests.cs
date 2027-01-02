@@ -932,6 +932,219 @@ public sealed class ProjectPublishCommandTests : IDisposable
             match => Assert.Contains(match.Groups[1].Value, records));
     }
 
+    [Fact]
+    public void MotifDecisionTextsAreStrippedByDefaultWhileOrdinaryTextsStay()
+    {
+        var decisionId = Guid.Empty;
+        var lostGenreId = SIL.Motif.Runner.Composers.MotifTextComposer.TextIdentity("zzlostsrc", 1).ToGuid();
+        var ordinaryId = Guid.Empty;
+        var corpusId = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            var shared = NewWord(cache, "zzsharedtextword");
+            var onlyDecision = NewWord(cache, "zzonlydecisionword");
+            var onlyLost = NewWord(cache, "zzonlylostword");
+            var onlyOrdinary = NewWord(cache, "zzonlyordinaryword");
+
+            var decision = NewText(cache, MotifGenre.DecisionsTitle("project", 1), onlyDecision, shared);
+            decision.GenresRC.Add(MotifGenre.Ensure(cache, "test"));
+            decisionId = decision.Guid;
+
+            var lost = NewText(cache, MotifGenre.DecisionsTitle("zzlostsrc", 1), onlyLost, shared, lostGenreId);
+
+            var ordinary = NewText(cache, "zzordinarytext", onlyOrdinary, shared);
+            ordinaryId = ordinary.Guid;
+
+            var corpus = NewText(cache, "zzmotifcorpustext", shared);
+            corpus.GenresRC.Add(MotifCorpusGenre.Ensure(cache, "test"));
+            corpusId = corpus.Guid;
+        });
+        var before = File.ReadAllBytes(Project);
+
+        var published = Publish();
+
+        Assert.Equal(2, published.StrippedTexts);
+        var motifClean = Assert.Single(published.Cleaned, cut => cut.Kind == "motif-text");
+        Assert.Equal(2, motifClean.Count);
+        Assert.Contains($"Text record {decisionId}", motifClean.Places);
+        Assert.Contains($"Text record {lostGenreId}", motifClean.Places);
+        Assert.DoesNotContain(published.Cleaned, cut => cut.Kind == "excluded-text");
+
+        var rendered = CommandTextRenderer.Render(CommandOutcome<ProjectPublishedResponse>.Success(published), asJson: false).Output;
+        Assert.Contains("2 text(s) stripped.", rendered, StringComparison.Ordinal);
+
+        Assert.Equal(before, File.ReadAllBytes(Project));
+        var xml = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
+        Assert.DoesNotContain(decisionId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(lostGenreId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("zzonlydecisionword", xml, StringComparison.Ordinal);
+        Assert.DoesNotContain("zzonlylostword", xml, StringComparison.Ordinal);
+        Assert.Contains(ordinaryId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(corpusId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("zzonlyordinaryword", xml, StringComparison.Ordinal);
+        Assert.Contains("zzsharedtextword", xml, StringComparison.Ordinal);
+        AssertNoDanglingObjSurs(xml);
+
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        var remaining = copy.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Select(text => text.Guid).ToHashSet();
+        Assert.Equal(new[] { ordinaryId, corpusId }.OrderBy(id => id), remaining.OrderBy(id => id));
+    }
+
+    [Fact]
+    public void ExcludeTextStripsByGuidAndTitleEvenWithPersonWorkAndSharedWords()
+    {
+        var byGuidId = Guid.Empty;
+        var byTitleId = Guid.Empty;
+        var keptId = Guid.Empty;
+        var decisionId = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            var onlyExcluded = NewWord(cache, "zzonlyexcluded");
+            var sharedExcluded = NewWord(cache, "zzsharedexcluded");
+            var keptWord = NewWord(cache, "zzkeptword");
+
+            var byGuid = NewText(cache, "sample bible_h", onlyExcluded, sharedExcluded);
+            var seg = byGuid.ContentsOA.ParagraphsOS.OfType<IStTxtPara>().First().SegmentsOS.First();
+            var note = cache.ServiceLocator.GetInstance<INoteFactory>().Create();
+            seg.NotesOS.Add(note);
+            note.Content.set_String(cache.DefaultAnalWs, "zzhumanprivate /home/zzaccount/secret.txt");
+            byGuidId = byGuid.Guid;
+
+            var byTitle = NewText(cache, "caf\u00e9 sample news_h".Normalize(NormalizationForm.FormD), sharedExcluded);
+            byTitleId = byTitle.Guid;
+
+            var kept = NewText(cache, "sample public", keptWord);
+            keptId = kept.Guid;
+
+            var decision = NewText(cache, MotifGenre.DecisionsTitle("project", 1), keptWord);
+            decision.GenresRC.Add(MotifGenre.Ensure(cache, "test"));
+            decisionId = decision.Guid;
+        });
+        var before = File.ReadAllBytes(Project);
+
+        var outcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, ExcludeTexts: [byGuidId.ToString("D"), "CAF\u00c9 SAMPLE NEWS_H", decisionId.ToString("D")]),
+            TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var published = outcome.Value!;
+        Assert.Equal(3, published.StrippedTexts);
+        Assert.Equal(1, Assert.Single(published.Cleaned, cut => cut.Kind == "motif-text").Count);
+        Assert.Equal(2, Assert.Single(published.Cleaned, cut => cut.Kind == "excluded-text").Count);
+
+        Assert.Equal(before, File.ReadAllBytes(Project));
+        var xml = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
+        foreach (var secret in new[] { "zzonlyexcluded", "zzsharedexcluded", "zzhumanprivate", "sample bible_h", "news_h" })
+            Assert.DoesNotContain(secret, xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(byGuidId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(byTitleId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(decisionId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(keptId.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("zzkeptword", xml, StringComparison.Ordinal);
+        AssertNoDanglingObjSurs(xml);
+
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        var keptText = Assert.Single(copy.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
+        Assert.Equal(keptId, keptText.Guid);
+    }
+
+    [Fact]
+    public void UnknownOrBlankExcludeTextRefusesAndWritesNothing()
+    {
+        Edit((cache, _) => NewText(cache, "sample public", NewWord(cache, "zzpublicword")));
+
+        var unknown = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, ExcludeTexts: ["does-not-exist"]), TestActors.Person);
+        Assert.False(unknown.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectInvalid, unknown.Refusal?.Code);
+        Assert.Contains("does-not-exist", unknown.Refusal?.Message ?? "", StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)));
+
+        var unknownWithDrop = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, ExcludeTexts: [Guid.NewGuid().ToString("D")], DropTexts: true),
+            TestActors.Person);
+        Assert.False(unknownWithDrop.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectInvalid, unknownWithDrop.Refusal?.Code);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)));
+
+        var blank = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, ExcludeTexts: ["   "]), TestActors.Person);
+        Assert.False(blank.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectInvalid, blank.Refusal?.Code);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)));
+    }
+
+    [Fact]
+    public void DropTextsStripsEveryTextAndLeavesSourceUntouched()
+    {
+        var decisionId = Guid.Empty;
+        var textAId = Guid.Empty;
+        var textBId = Guid.Empty;
+        Edit((cache, _) =>
+        {
+            var shared = NewWord(cache, "zzdropword");
+            var decision = NewText(cache, MotifGenre.DecisionsTitle("project", 1), shared);
+            decision.GenresRC.Add(MotifGenre.Ensure(cache, "test"));
+            decisionId = decision.Guid;
+            textAId = NewText(cache, "sample one", shared).Guid;
+            textBId = NewText(cache, "sample two", shared).Guid;
+        });
+        var before = File.ReadAllBytes(Project);
+
+        var outcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, DropTexts: true), TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var published = outcome.Value!;
+        Assert.Equal(3, published.StrippedTexts);
+        Assert.Equal(1, Assert.Single(published.Cleaned, cut => cut.Kind == "motif-text").Count);
+        Assert.Equal(2, Assert.Single(published.Cleaned, cut => cut.Kind == "excluded-text").Count);
+
+        Assert.Equal(before, File.ReadAllBytes(Project));
+        var xml = Encoding.UTF8.GetString(File.ReadAllBytes(Copy));
+        foreach (var id in new[] { decisionId, textAId, textBId })
+            Assert.DoesNotContain(id.ToString(), xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("zzdropword", xml, StringComparison.Ordinal);
+        AssertNoDanglingObjSurs(xml);
+
+        using var copy = new FwDataProjectLoader().LoadCache(Copy);
+        Assert.Empty(copy.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
+    }
+
+    private static void AssertNoDanglingObjSurs(string xml)
+    {
+        var records = Regex.Matches(xml, "<rt [^>]*?guid=\"([^\"]+)\"").Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.All(Regex.Matches(xml, "<objsur [^>]*?guid=\"([^\"]+)\""),
+            match => Assert.Contains(match.Groups[1].Value, records));
+    }
+
+    private static IWfiWordform NewWord(LcmCache cache, string form) =>
+        cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(form, cache.DefaultVernWs));
+
+    private static IText NewText(LcmCache cache, string title, params IWfiWordform[] words) =>
+        NewText(cache, title, words, id: null);
+
+    private static IText NewText(LcmCache cache, string title, IWfiWordform word, IWfiWordform word2, Guid id) =>
+        NewText(cache, title, [word, word2], id);
+
+    private static IText NewText(LcmCache cache, string title, IWfiWordform[] words, Guid? id)
+    {
+        var services = cache.ServiceLocator;
+        var text = id is { } given ? services.GetInstance<ITextFactory>().Create(given) : services.GetInstance<ITextFactory>().Create();
+        text.Name.set_String(cache.DefaultAnalWs, title);
+        var contents = services.GetInstance<IStTextFactory>().Create();
+        text.ContentsOA = contents;
+        var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+        contents.ParagraphsOS.Add(paragraph);
+        paragraph.Contents = TsStringUtils.MakeString(
+            string.Join(" ", words.Select(word => word.Form.get_String(cache.DefaultVernWs).Text)), cache.DefaultVernWs);
+        var segment = paragraph.SegmentsOS.Count > 0 ? paragraph.SegmentsOS[0]
+            : services.GetInstance<ISegmentFactory>().Create(paragraph, 0, cache, Guid.NewGuid());
+        foreach (var word in words) segment.AnalysesRS.Add(word);
+        return text;
+    }
+
     // BI-1 is the parent; BI-2 carries the label, is closed and names BI-1. A person's record points at BI-1.
     private List<string> SeedTwoIssues(out List<Guid> removedGuids)
     {

@@ -112,6 +112,8 @@ public static class ChangeVocabulary
             [WfiWordformSpellingStatusOperationKinds.SetSpellingStatus] = Spelling,
             [AttributionOperationKinds.AppendToBibliography] =
                 Word("entry-attribution", "entry attribution", "entry attributions", "Record an entry's attribution"),
+            [AttributionOperationKinds.ReplaceInBibliography] =
+                Word("entry-attribution", "entry attribution", "entry attributions", "Replace or remove an entry's attribution"),
             [AttributionOperationKinds.AppendToDescription] =
                 Word("project-attribution", "project attribution", "project attributions", "Record the project's attribution"),
         };
@@ -182,7 +184,9 @@ public static class ChangeVocabulary
             ["SetPhonologicalRuleDisabled"] = ("Turn rule off or on", "Disable or enable a phonological rule"),
             ["DeletePhonologicalRule"] = ("Delete rule", "Delete a phonological rule"),
             ["DeleteExceptionFeature"] = ("Delete exception feature", "Delete an unused exception feature"),
+            ["DeletePhonologicalFeature"] = ("Delete phonological feature", "Delete an unused closed phonological feature"),
             ["DeleteInflectionFeature"] = ("Delete inflection feature", "Delete an unused closed inflection feature"),
+            ["DeleteInflectionFeatureValue"] = ("Delete inflection feature value", "Delete an unused value of a closed inflection feature"),
             ["UnlinkVariant"] = ("Unlink variant", "Remove a variant link or one of its targets"),
             ["DeleteEnvironment"] = ("Delete environment", "Delete an unused phonological environment"),
             ["EditEnvironment"] = ("Edit environment", "Edit an environment's contexts in place"),

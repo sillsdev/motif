@@ -234,6 +234,7 @@ public static class CheckCommand
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
             var meaningLosses = ComputeMeaningLosses(
                 database, project, baseline, proposed.Cache, casing, expectedEffects, exampleWordCounts, before, after);
+            var unmarkedVariants = BareListedFormReadings.Find(proposed.Cache, proposal, casing, after);
             var usesByWord = ReadUsesByWord(database, project, baseline, words);
             var (approvedMatches, surfaceEchoes, unsegmentable) = ComputeCheckDiagnostics(
                 proposed.Cache, words, cases, casing, before, after, usesByWord);
@@ -270,6 +271,7 @@ public static class CheckCommand
                 AlreadyBuiltNotTold = new(notTold.Count, notTold),
                 MissingValues = missingValues.Count == 0 ? null : new(missingValues.Count, missingValues),
                 CategoryMoveDrops = categoryMoveDrops.Count == 0 ? null : new(categoryMoveDrops.Count, categoryMoveDrops),
+                UnmarkedVariants = unmarkedVariants.Count == 0 ? null : Rows(unmarkedVariants),
                 Revision = IntentDigest.Compute(proposal),
                 ComparedWith = baseline is null ? "saved-project" : "baseline",
                 BeforeFromStore = words.Count(word => casing.Expand([word]).Words.All(stored.ContainsKey)),
@@ -1149,6 +1151,26 @@ public static class CheckCommand
             if (now.Readings.Count > 0 || now.Unknown is null) judged++;
             else neverUnknown.Add(new CheckUnknown(form, "after", now.Unknown));
         }
+        CheckUnkeptNeverForms? unkeptNever = null;
+        if (never.Count > 0)
+        {
+            var activeSets = declaredSets ?? (IReadOnlySet<string>)new HashSet<string>(StringComparer.Ordinal);
+            var unkept = never
+                .Where(form => !(negativeSetIdsByWord is not null &&
+                    negativeSetIdsByWord.TryGetValue(form, out var setIds) &&
+                    setIds.Any(activeSets.Contains)))
+                .Select(form => form.Normalize(NormalizationForm.FormC))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+            if (unkept.Length > 0)
+            {
+                unkeptNever = new CheckUnkeptNeverForms(
+                    unkept.Length,
+                    unkept,
+                    "motif config add-word-set --project <fwdata> --id <set-id> --name \"<Name>\" --role negative --words <file> --reason \"<why>\" --confirmed-by \"<who>\"");
+            }
+        }
 
         // A Trial's sum, so the two never differ for the same words.
         static ParserWorkSum.Side? SideOf(IReadOnlyDictionary<string, Answer> side, string form)
@@ -1191,7 +1213,7 @@ public static class CheckCommand
 
         var partialSummary = partialTally.Summary([]);
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
-            new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
+            new CheckNever(never.Count, judged, parsing, neverUnknown) { Unkept = unkeptNever }, Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
                 .ToArray(),
             new CheckParserWork(sum.WorkBefore, sum.WorkAfter, sum.WordsCompared, sum.LeftOut, sum.GrammarLoadedInPart), 0, null)

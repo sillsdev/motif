@@ -116,6 +116,42 @@ public sealed class ConfigCommandArgvTests : IDisposable
             textResult.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AddWordSetRegistersAndActivatesFromCliAndShowReportsClean()
+    {
+        var wordsFile = Path.Combine(_root, "never.txt");
+        File.WriteAllText(wordsFile, "badone\nbadtwo\n");
+
+        var addResult = Run(
+            $"config add-word-set --project \"{Project}\" --id bad-forms --name \"Bad forms\" --role negative " +
+            $"--words \"{wordsFile}\" --reason \"confirmed wrong\" --confirmed-by \"Ada\" --ws qaa --json");
+        Assert.Equal(0, addResult.ExitCode);
+        using (var doc = JsonDocument.Parse(addResult.Output))
+        {
+            Assert.Equal("bad-forms", doc.RootElement.GetProperty("id").GetString());
+            Assert.Equal(2, doc.RootElement.GetProperty("wordCount").GetInt32());
+            Assert.True(doc.RootElement.GetProperty("activated").GetBoolean());
+        }
+
+        // Drop an unregistered broken file into SharedSettings and verify config show warns in text + JSON.
+        var shared = Path.Combine(_root, "SharedSettings");
+        File.WriteAllText(Path.Combine(shared, "orphan.jsonl"), "not json\n");
+
+        var showJson = Run($"config show --project \"{Project}\" --json");
+        Assert.Equal(0, showJson.ExitCode);
+        using (var doc = JsonDocument.Parse(showJson.Output))
+        {
+            Assert.Equal(["bad-forms"], doc.RootElement.GetProperty("gateWordSets").EnumerateArray().Select(e => e.GetString()!).ToArray());
+            Assert.Equal(["SharedSettings/orphan.jsonl"], doc.RootElement.GetProperty("unregisteredWordSets").EnumerateArray().Select(e => e.GetString()!).ToArray());
+            Assert.Single(doc.RootElement.GetProperty("unreadableWordSets").EnumerateArray());
+        }
+
+        var showText = Run($"config show --project \"{Project}\"");
+        Assert.Equal(0, showText.ExitCode);
+        Assert.Contains("Warning: unregistered review word set file(s) in SharedSettings", showText.Output, StringComparison.Ordinal);
+        Assert.Contains("Warning: unreadable review word set(s):", showText.Output, StringComparison.Ordinal);
+    }
+
     private static FailureEnvelope Envelope(string stderr) =>
         ProjectionJson.Deserialize<FailureEnvelope>(stderr)!;
 

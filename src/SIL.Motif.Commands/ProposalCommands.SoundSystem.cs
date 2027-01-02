@@ -953,9 +953,53 @@ public static partial class ProposalCommands
                 var changeId = result.Added.Length == 0 ? null
                     : (isAgent && overPersons ? priorProvenanceDetails?.ChangeId : null) ??
                       (step.PendingRow is null ? null : CanonicalId.Mint().Value);
+                var recordsStager = step.PendingRow is not null || pendingChanges;
+                var tracksMemberAuthors = recordsStager && step.Composer == "EditNaturalClass" &&
+                    !EditsCreatedNaturalClass(step, result.Input, createdNaturalClasses) && result.Added.Length > 0;
+                Dictionary<(string Kind, string MemberKey), PendingActorCheck.MemberAuthor>? priorMemberAuthors = null;
+                if (tracksMemberAuthors && stepReplacedOps[stepPosition].Count > 0)
+                {
+                    priorMemberAuthors = new Dictionary<(string, string), PendingActorCheck.MemberAuthor>();
+                    foreach (var prior in stepReplacedOps[stepPosition])
+                    {
+                        var priorDraft = ToDraftOperation(prior);
+                        if (PendingActorCheck.NaturalClassMemberKey(priorDraft) is not { } memberKey) continue;
+                        var key = (priorDraft.Kind, memberKey);
+                        var author = PendingActorCheck.MemberAuthorOf(earlierProvenance, priorDraft);
+                        if (!priorMemberAuthors.TryGetValue(key, out var existing))
+                            priorMemberAuthors[key] = author;
+                        else
+                        {
+                            var combined = PendingActorCheck.CombinedStagedByAgent([existing, author]);
+                            var by = combined == false ? (existing.StagedByAgent == false ? existing.StagedBy : author.StagedBy)
+                                : existing.StagedBy ?? author.StagedBy;
+                            priorMemberAuthors[key] = new PendingActorCheck.MemberAuthor(by, combined);
+                        }
+                    }
+                }
+                SortedDictionary<string, object>? memberAuthors = null;
+                List<PendingActorCheck.MemberAuthor>? recordedMemberAuthors = null;
+                if (tracksMemberAuthors)
+                {
+                    memberAuthors = new SortedDictionary<string, object>(StringComparer.Ordinal);
+                    recordedMemberAuthors = new List<PendingActorCheck.MemberAuthor>(result.Added.Length);
+                }
                 foreach (var declared in result.Added)
                 {
                     var authored = ToDraftOperation(declared);
+                    if (tracksMemberAuthors && PendingActorCheck.NaturalClassMemberKey(authored) is { } memberKey)
+                    {
+                        var memberAuthor = priorMemberAuthors is not null &&
+                            priorMemberAuthors.TryGetValue((authored.Kind, memberKey), out var priorAuthor)
+                            ? priorAuthor
+                            : new PendingActorCheck.MemberAuthor(actor.Identity, isAgent);
+                        recordedMemberAuthors!.Add(memberAuthor);
+                        memberAuthors![memberKey] = new
+                        {
+                            stagedBy = memberAuthor.StagedBy,
+                            stagedByAgent = memberAuthor.StagedByAgent,
+                        };
+                    }
                     var preserved = reusablePrior is not null ? TakeMatchingPrior(reusablePrior, authored) : null;
                     if (preserved is not null)
                         MergePendingMetadata(authored, preserved.Provenance, preserved.Extensions,
@@ -977,7 +1021,6 @@ public static partial class ProposalCommands
                 if (result.Added.Length > 0 && ComposerVerbNames.Of(step.Composer) is null)
                     throw new InvalidOperationException(
                         $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
-                var recordsStager = step.PendingRow is not null || pendingChanges;
                 if (recordedIdentities.MayShare(step))
                     draft.ComposerProvenance.RemoveAll(provenance => SharesIdentity(provenance, step));
                 // An independent step drops only the provenance of the edits it replaced, not its target's other edits.
@@ -1009,6 +1052,10 @@ public static partial class ProposalCommands
                         ? MergeGuideIdLists(priorProvenanceDetails?.Guides, stepGuides[stepPosition]?.Sections)
                         : stepGuides[stepPosition] is { Sections.Count: > 0 } cited
                             ? cited.Sections.Select(section => section.ToString("D")).ToArray() : null;
+                    var hasMemberAuthors = recordedMemberAuthors is { Count: > 0 };
+                    var stagedByAgent = hasMemberAuthors
+                        ? PendingActorCheck.CombinedStagedByAgent(recordedMemberAuthors!)
+                        : recordsStager ? isAgent && !overPersons : (bool?)null;
                     draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new
                         {
                             composer = step.Composer,
@@ -1021,7 +1068,8 @@ public static partial class ProposalCommands
                             stagedBy = isAgent && overPersons && priorProvenanceDetails?.StagedBy is not null
                                 ? priorProvenanceDetails.StagedBy
                                 : recordsStager ? actor.Identity : null,
-                            stagedByAgent = recordsStager ? isAgent && !overPersons : (bool?)null,
+                            stagedByAgent,
+                            memberAuthors = hasMemberAuthors ? memberAuthors : null,
                             expandedFrom = step.ExpandedFrom ?? (isAgent && overPersons ? priorProvenanceDetails?.ExpandedFrom : null),
                             target = step.Target ?? (isAgent && overPersons ? priorProvenanceDetails?.Target : null),
                             guides = mergedGuides,

@@ -106,6 +106,9 @@ public static partial class RecordImportCommand
         if (request.Strict && request.DraftName is null)
             return Refused(RefusalCodes.RecordImportStrictNeedsDraft, FailureReason.InvalidArgument,
                 "Strict applies to staging, so it needs a Draft name.");
+        if (request.Append && request.DraftName is null)
+            return Refused(RefusalCodes.RecordImportAppendNeedsDraft, FailureReason.InvalidArgument,
+                "Append adds to an existing Draft, so it needs a Draft name.");
         foreach (var (name, value) in new[] { ("source", request.Source), ("revision", request.Revision), ("licence", request.Licence) })
             if (value is not null && (value.Length > RecordImportPaging.MaxOptionLength || value.Any(char.IsControl)))
                 return Refused(RefusalCodes.RecordImportOptionInvalid, FailureReason.InvalidArgument,
@@ -231,8 +234,13 @@ public static partial class RecordImportCommand
                 ("unchanged", found.Count(UnchangedStatus).ToString()));
         }
 
-        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, "Record import"), actor);
-        if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
+        string? proposalId = null;
+        if (!request.Append)
+        {
+            var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, "Record import"), actor);
+            if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
+            proposalId = created.Value!.ProposalId;
+        }
         BeforeStage.Value?.Invoke();
         var written = found.Files.Where(file => file.Status is CreatedStatus or UpdatedStatus).ToList();
         var lexicon = written.Count > 0 && written.All(file => file.Kind == RecordImportProvenance.LexiconKind);
@@ -257,6 +265,7 @@ public static partial class RecordImportCommand
         }), actor, request.Autonomous);
         if (!outcome.Succeeded)
         {
+            if (request.Append) return CommandOutcome<RecordImportResponse>.Refused(outcome.Refusal!);
             var discarded = ProposalCommands.DiscardNamedDraft(
                 new(request.ProjectPath, MotifProductVersion.CurrentText, draftName, null), actor);
             if (discarded.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(outcome.Refusal!);
@@ -270,7 +279,7 @@ public static partial class RecordImportCommand
                 facts));
         }
         return CommandOutcome<RecordImportResponse>.Success(Summarize(request, found, ignored, DraftMode,
-            created.Value!.DraftName, created.Value.ProposalId));
+            outcome.Value!.Composed.DraftName, proposalId ?? outcome.Value.ProposalId));
     }
 
     /// <summary>What a Proposal keeps of the folder: counts, manifest digest and staged file texts.</summary>

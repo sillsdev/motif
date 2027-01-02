@@ -171,6 +171,44 @@ public sealed class ImportCliTests : IDisposable
     }
 
     [Fact]
+    public void AppendAddsImportedEditsToAnExistingOpenDraftAndKeepsDefaultCollisionRefusal()
+    {
+        var created = Run("new", "--project", _project, "--draft", "shared-draft", "--label", "Shared", "--json");
+        Assert.True(created.ExitCode == 0, created.Error + created.Output);
+        var proposalId = JsonNode.Parse(created.Output)!["proposalId"]!.GetValue<string>();
+
+        var collision = Run("import", "--project", _project, "--file", _file, "--draft", "shared-draft", "--json");
+        Assert.NotEqual(0, collision.ExitCode);
+        Assert.Contains(RefusalCodes.DraftNameCollision, collision.Output + collision.Error, StringComparison.Ordinal);
+
+        Assert.NotEqual(0, Run("import", "--project", _project, "--file", _file, "--append").ExitCode);
+
+        var missing = Run("import", "--project", _project, "--file", _file, "--draft", "no-such-draft", "--append", "--json");
+        Assert.NotEqual(0, missing.ExitCode);
+        Assert.Contains(RefusalCodes.DraftNotFound, missing.Output + missing.Error, StringComparison.Ordinal);
+
+        var appended = Run("import", "--project", _project, "--file", _file, "--draft", "shared-draft", "--append", "--json");
+        Assert.True(appended.ExitCode == 0, appended.Error + appended.Output);
+        var node = JsonNode.Parse(appended.Output)!;
+        Assert.Equal("draft", node["mode"]!.GetValue<string>());
+        Assert.Equal("shared-draft", node["draftName"]!.GetValue<string>());
+        Assert.Equal(proposalId, node["proposalId"]!.GetValue<string>());
+        Assert.Equal(1, node["operationCount"]!.GetValue<int>());
+
+        var folder = Path.Combine(_root, "append-dir");
+        Directory.CreateDirectory(folder);
+        File.Copy(_file, Path.Combine(folder, "entry.fw.md"));
+        var dirDraft = Run("new", "--project", _project, "--draft", "shared-dir-draft", "--label", "Shared dir", "--json");
+        Assert.True(dirDraft.ExitCode == 0, dirDraft.Error + dirDraft.Output);
+        var dirProposalId = JsonNode.Parse(dirDraft.Output)!["proposalId"]!.GetValue<string>();
+        var appendedDir = Run("import", "--project", _project, "--dir", folder, "--draft", "shared-dir-draft", "--append", "--json");
+        Assert.True(appendedDir.ExitCode == 0, appendedDir.Error + appendedDir.Output);
+        var dirNode = JsonNode.Parse(appendedDir.Output)!;
+        Assert.Equal(dirProposalId, dirNode["proposalId"]!.GetValue<string>());
+        Assert.Equal(1, dirNode["dir"]!["updated"]!.GetValue<int>());
+    }
+
+    [Fact]
     public void DraftCreatesExactlyOneDraftAndTheProjectIsUnchanged()
     {
         var before = SHA256.HashData(File.ReadAllBytes(_project));

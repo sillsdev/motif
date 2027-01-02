@@ -3,7 +3,7 @@ evidence export: motif evidence export --project <fwdata> [--out <path.json>] [-
 evidence list: motif evidence list --project <fwdata> [--tier <tier>] [--cursor <c>] [--limit <n>] [--json]
 evidence show: motif evidence show <subject> --project <fwdata> [--limit <n>] [--cursor <c>] [--json]
 import lexicon-document: motif import lexicon-document --project <fwdata> --file <path> [--draft <name>] [--cursor <c>] [--limit <n>] [--json]
-import: motif import --project <fwdata> --file <path> [--draft <name> [--strict]] [--cursor <c>] [--limit <n>] [--json] [--guide <section-id>[,<section-id>...]] OR motif import --project <fwdata> --dir <folder> [--draft <name> [--strict]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] [--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json] [--guide <section-id>[,<section-id>...]]
+import: motif import --project <fwdata> --file <path> [--draft <name> [--strict] [--append]] [--cursor <c>] [--limit <n>] [--json] [--guide <section-id>[,<section-id>...]] OR motif import --project <fwdata> --dir <folder> [--draft <name> [--strict] [--append]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] [--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json] [--guide <section-id>[,<section-id>...]]
 list requests: motif list requests --project <fwdata> [--status open|answered] [--cursor <c>] [--limit <n>] [--json]
 record export: motif record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--force] [--json]
 request ask-again: motif request ask-again <proposalId> --project <fwdata> [--json]

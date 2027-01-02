@@ -88,6 +88,28 @@ public sealed class TrialReviewRenderingTests
     }
 
     [Fact]
+    public void GateWarnsAboutUnregisteredAndUnreadableReviewWordSets()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var gate = new TrialGate(TrialGateState.Green, null, 0, [], [], [])
+        {
+            UnlistedWordSets = ["parked"],
+            UnregisteredWordSets = ["SharedSettings/extra.jsonl"],
+            UnreadableWordSets = [new UnreadableWordSet("bad", "SharedSettings/bad.jsonl", "missing schema")],
+        };
+
+        var text = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
+        {
+            Summary = report.Summary with { Flags = [] },
+            Gate = gate,
+        }));
+
+        Assert.Contains("Warning: review word set(s) omitted from [gate] word-sets (skipped by this Trial): parked", text, StringComparison.Ordinal);
+        Assert.Contains("Warning: unregistered review word set file(s) in SharedSettings (not in motif.toml): SharedSettings/extra.jsonl", text, StringComparison.Ordinal);
+        Assert.Contains("Warning: unreadable review word set(s): bad (SharedSettings/bad.jsonl): missing schema", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ANoShadowedAlternatesReportPrintsNothing()
     {
         var report = (ReportView)Create(typeof(ReportView));

@@ -22,6 +22,32 @@ internal static class ApprovedAnalysisKey
     /// <summary>The key of morph references (allomorph, analysis and inflection type) in order.</summary>
     public static string Of(IEnumerable<(string? Form, string? Msa, string? InflType)> morphs) => Join(morphs);
 
+    /// <summary>
+    /// Normalizes an explicit key written in an approved-readings file: each <c> + </c>-separated morph is <c>form|msa</c> or
+    /// <c>form|msa|inflType</c>, with GUIDs or canonical ids normalized to lower-case GUIDs. Returns false when the string is blank
+    /// or a morph does not have 2 or 3 pipe-separated fields with at least a form or analysis id.
+    /// </summary>
+    public static bool TryNormalize(string raw, out string normalized)
+    {
+        normalized = "";
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var parts = raw.Split(" + ", StringSplitOptions.TrimEntries);
+        var morphs = new List<(string? Form, string? Msa, string? InflType)>(parts.Length);
+        foreach (var part in parts)
+        {
+            if (part.Length == 0) return false;
+            var fields = part.Split('|');
+            if (fields.Length is < 2 or > 3) return false;
+            var form = fields[0].Trim();
+            var msa = fields[1].Trim();
+            var inflType = fields.Length == 3 ? fields[2].Trim() : null;
+            if (form.Length == 0 && msa.Length == 0) return false;
+            morphs.Add((form.Length == 0 ? null : form, msa.Length == 0 ? null : msa, string.IsNullOrEmpty(inflType) ? null : inflType));
+        }
+        normalized = Join(morphs);
+        return true;
+    }
+
     private static string Join(IEnumerable<(string? Form, string? Msa, string? InflType)> morphs) =>
         string.Join(" + ", morphs.Select(morph => $"{Id(morph.Form)}|{Id(morph.Msa)}|{Id(morph.InflType)}"));
 

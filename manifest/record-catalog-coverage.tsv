@@ -1499,6 +1499,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/catalogSourceId/set	FsSymFeatVal	CatalogSourceId	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/catalogSourceId/set	PartOfSpeech	CatalogSourceId	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/fsClosedFeature/createValues	FsClosedFeature	Values	AddObject	Forbidden	-	FsSymFeatVal	Unspecified	False
+# Handler	grammar/fsClosedFeature/deleteValues	(no direct field edit)
 # Handler	grammar/fsClosedValue/clearValue	FsClosedValue	Value	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/fsClosedValue/setValue	FsClosedValue	Value	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/fsFeatDefn/clearAbbreviation	FsFeatDefn	Abbreviation	ClearAlternative	Forbidden	-		Unspecified	False
@@ -1679,6 +1680,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/phEnvironment/setStringRepresentation	PhEnvironment	StringRepresentation	SetPlainRich	Forbidden	-		Unspecified	False
 # Handler	grammar/phFeatureConstraint/clearFeature	PhFeatureConstraint	Feature	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/phFeatureConstraint/setFeature	PhFeatureConstraint	Feature	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/phFeatureSystem/deleteFeatures	(no direct field edit)
 # Handler	grammar/phIterationContext/clearMember	PhIterationContext	Member	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/phIterationContext/setBounds	(no direct field edit)
 # Handler	grammar/phIterationContext/setMember	PhIterationContext	Member	Set	Forbidden	-		Unspecified	False
@@ -1785,6 +1787,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntry/removeRefDialectLabels	LexEntry	DialectLabels	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/removeRefDoNotPublishIn	LexEntry	DoNotPublishIn	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/removeRefDoNotShowMainEntryIn	LexEntry	DoNotShowMainEntryIn	RemoveReference	Forbidden	-		Unspecified	False
+# Handler	lexical/lexEntry/replaceBibliography	(no direct field edit)
 # Handler	lexical/lexEntry/setBibliography	LexEntry	Bibliography	SetPlainRich	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/setCitationForm	LexEntry	CitationForm	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/setComment	LexEntry	Comment	SetPlainRich	Forbidden	-		Unspecified	False

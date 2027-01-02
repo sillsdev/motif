@@ -1320,10 +1320,14 @@ public static partial class ProposalCommands
             if (unknown.Length > 0) unknownAuthor = unknown;
         }
 
+        var operationsById = draft.Operations.ToDictionary(operation => operation.OperationId, StringComparer.Ordinal);
         draft.Operations = draft.Operations.Where(o => !toRemove.Contains(o.OperationId)).ToList();
         // A composer entry whose every operation is gone describes nothing and would mislead a later replacement.
         draft.ComposerProvenance.RemoveAll(entry => ProvenanceOperationIds(entry) is { Length: > 0 } ids &&
                                                     ids.All(toRemove.Contains));
+        for (var index = 0; index < draft.ComposerProvenance.Count; index++)
+            draft.ComposerProvenance[index] = PendingActorCheck.PruneRemovedMembers(
+                draft.ComposerProvenance[index], operationsById, toRemove);
         // A contract group nothing uses any more must leave the map, or the Draft stops parsing.
         foreach (var group in draft.ContractVersions.Keys.ToArray())
             if (!draft.Operations.Any(o => SIL.Motif.Contract.Model.OperationKind.GetGroup(o.Kind) == group))
@@ -1353,8 +1357,14 @@ public static partial class ProposalCommands
         IReadOnlyList<JsonElement> provenance, SIL.Motif.Contract.Model.OperationEnvelope operation) =>
         PendingActorCheck.NotAgentStaged(provenance, [new DraftOperation
         {
-            OperationId = operation.OperationId.Value, Kind = operation.Kind, EntityId = operation.EntityId?.Value,
-            Extensions = operation.Extensions, After = new Dictionary<string, JsonElement>(),
+            OperationId = operation.OperationId.Value,
+            Kind = operation.Kind,
+            Target = operation.Target?.Value,
+            EntityId = operation.EntityId?.Value,
+            Extensions = operation.Extensions,
+            After = operation.After is { ValueKind: JsonValueKind.Object } after
+                ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(after.GetRawText()) ?? new()
+                : new Dictionary<string, JsonElement>(),
         }]) is ([], []);
 
     private static bool IsAgentStaged(JsonElement entry) =>
